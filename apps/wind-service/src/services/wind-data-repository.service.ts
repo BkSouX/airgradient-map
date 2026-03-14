@@ -249,7 +249,7 @@ export class WindDataRepositoryService {
         const u = uComponent.data[i];
         const v = vComponent.data[i];
 
-        if (u === null || v === null) continue;
+        if (u == null || v == null || !isFinite(u) || !isFinite(v)) continue;
 
         // Calculate lat/lon from grid index
         const latitude = la1 - row * dy;

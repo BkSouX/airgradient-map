@@ -6,17 +6,27 @@
   "scripts": {
     "build": "tsc",
     "start": "node dist/main.js",
-    "dev": "ts-node src/main.ts"
+    "dev": "ts-node src/main.ts",
+    "test": "jest"
   },
   "dependencies": {
     "node-cron": "^3.0.3",
     "pg": "^8.13.1"
   },
   "devDependencies": {
+    "@types/jest": "30.0.0",
     "@types/node": "^22.0.0",
     "@types/node-cron": "^3.0.11",
     "@types/pg": "^8.11.10",
+    "jest": "30.3.0",
+    "ts-jest": "29.4.6",
     "ts-node": "^10.9.2",
     "typescript": "^5.7.2"
+  },
+  "jest": {
+    "preset": "ts-jest",
+    "testEnvironment": "node",
+    "rootDir": "src",
+    "testRegex": ".*\\.spec\\.ts$"
   }
 }
