@@ -144,8 +144,11 @@ export class TasksService {
     }
 
     this.isAirgradientLatestJobRunning = true;
-    await this.getLatest('public', 'airgradient.js', DataSource.AIRGRADIENT);
-    this.isAirgradientLatestJobRunning = false;
+    try {
+      await this.getLatest('public', 'airgradient.js', DataSource.AIRGRADIENT);
+    } finally {
+      this.isAirgradientLatestJobRunning = false;
+    }
   }
 
   @Cron(CronExpression.EVERY_HOUR)
