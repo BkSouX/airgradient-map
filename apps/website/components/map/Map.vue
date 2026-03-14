@@ -299,7 +299,7 @@
     const icon: DivIcon = L.divIcon({
       html: `<div class="ag-marker${!isSensor ? ' is-cluster' : ''}${isReference ? ' is-reference' : ''} ${colorConfig?.textColorClass}" 
             style="background-color: ${colorConfig?.bgColor}">
-            <span>${Math.round(displayValue)}</span>
+            <span>${displayValue != null ? Math.round(displayValue) : '--'}</span>
           </div>`,
       className: `marker-box ${!isSensor ? 'is-cluster-marker-box' : ''}`,
       iconSize: L.point(markerSize, markerSize)
@@ -388,7 +388,9 @@
       [MeasureNames.PM25, MeasureNames.PM_AQI].includes(value)
     ) {
       markers.clearLayers();
-      markers.addData(geoJsonMapData);
+      if (geoJsonMapData) {
+        markers.addData(geoJsonMapData);
+      }
     } else {
       updateMapDebounced();
     }
