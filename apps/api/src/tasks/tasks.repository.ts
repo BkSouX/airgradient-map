@@ -245,11 +245,11 @@ export class TasksRepository {
   async retrieveLocationIds(dataSource: DataSource): Promise<Record<string, number>> {
     try {
       const query = `
-        SELECT json_object_agg(l.reference_id::TEXT, l.id) 
+        SELECT json_object_agg(l.reference_id::TEXT, l.id)
         FROM location l
         JOIN data_source ds ON l.data_source_id = ds.id
-        WHERE ds.name = '${dataSource}';`;
-      const result = await this.databaseService.runQuery(query);
+        WHERE ds.name = $1;`;
+      const result = await this.databaseService.runQuery(query, [dataSource]);
       if (result.rowCount === 0 || result.rows[0].json_object_agg === null) {
         return {};
       }
@@ -297,62 +297,92 @@ export class TasksRepository {
         })),
       );
 
-      // Map into values query with pre-calculated outlier status
-      const latestValues = latestMeasuresInput
-        .map(dataPoint => {
-          const { locationId, locationReferenceId, pm25, pm10, atmp, rhum, rco2, measuredAt } =
-            dataPoint;
-          const key = `${locationReferenceId}_${measuredAt}`;
-          const isPm25Outlier = outlierResults.get(key) ?? false;
-          const locId = locationIdAvailable ? locationId : locationReferenceId;
-          return `(${locId}, ${pm25}, ${pm10}, ${atmp}, ${rhum}, ${rco2}, '${measuredAt}', ${isPm25Outlier})`;
-        })
-        .join(', ');
+      const locationIds: number[] = [];
+      const pm25Values: (number | undefined)[] = [];
+      const pm10Values: (number | undefined)[] = [];
+      const atmpValues: (number | undefined)[] = [];
+      const rhumValues: (number | undefined)[] = [];
+      const rco2Values: (number | undefined)[] = [];
+      const measuredAtValues: string[] = [];
+      const isPm25OutlierValues: boolean[] = [];
 
-      // Prepare query based on if locationId available or not
+      for (const dataPoint of latestMeasuresInput) {
+        const { locationId, locationReferenceId, pm25, pm10, atmp, rhum, rco2, measuredAt } =
+          dataPoint;
+        const key = `${locationReferenceId}_${measuredAt}`;
+        const isPm25Outlier = outlierResults.get(key) ?? false;
+
+        locationIds.push(locationIdAvailable ? locationId : locationReferenceId);
+        pm25Values.push(pm25);
+        pm10Values.push(pm10);
+        atmpValues.push(atmp);
+        rhumValues.push(rhum);
+        rco2Values.push(rco2);
+        measuredAtValues.push(measuredAt);
+        isPm25OutlierValues.push(isPm25Outlier);
+      }
+
       let query = '';
+      let values: unknown[] = [];
+
       if (locationIdAvailable) {
         query = `
           INSERT INTO public."measurement" (
             location_id, pm25, pm10, atmp, rhum, rco2, measured_at, is_pm25_outlier
           )
-          VALUES
-            ${latestValues}
+          SELECT * FROM unnest(
+            $1::int[],
+            $2::float8[],
+            $3::float8[],
+            $4::float8[],
+            $5::float8[],
+            $6::int[],
+            $7::timestamp[],
+            $8::boolean[]
+          ) AS t(location_id, pm25, pm10, atmp, rhum, rco2, measured_at, is_pm25_outlier)
           ON CONFLICT (location_id, measured_at)
           DO NOTHING;
         `;
+        values = [locationIds, pm25Values, pm10Values, atmpValues, rhumValues, rco2Values, measuredAtValues, isPm25OutlierValues];
       } else {
         query = `
           WITH ds AS (
             SELECT *
             FROM public.data_source
-            WHERE name = '${dataSource}'
+            WHERE name = $9
           )
           INSERT INTO public."measurement" (
             location_id, pm25, pm10, atmp, rhum, rco2, measured_at, is_pm25_outlier
           )
           SELECT
             loc.id AS location_id,
-            m.pm25::float8,
-            m.pm10::float8,
-            m.atmp::float8,
-            m.rhum::float8,
-            m.rco2::int4,
-            m.measured_at::timestamp,
-            m.is_pm25_outlier::boolean
+            m.pm25,
+            m.pm10,
+            m.atmp,
+            m.rhum,
+            m.rco2,
+            m.measured_at,
+            m.is_pm25_outlier
           FROM ds
-          JOIN public."location" loc 
+          JOIN public."location" loc
             ON loc.data_source_id = ds.id
-          JOIN(
-            VALUES ${latestValues}
+          JOIN unnest(
+            $1::int[],
+            $2::float8[],
+            $3::float8[],
+            $4::float8[],
+            $5::float8[],
+            $6::int[],
+            $7::timestamp[],
+            $8::boolean[]
           ) AS m(reference_id, pm25, pm10, atmp, rhum, rco2, measured_at, is_pm25_outlier)
             ON loc.reference_id = m.reference_id
           ON CONFLICT (location_id, measured_at) DO NOTHING;
         `;
+        values = [locationIds, pm25Values, pm10Values, atmpValues, rhumValues, rco2Values, measuredAtValues, isPm25OutlierValues, dataSource];
       }
 
-      // Execute query
-      await this.databaseService.runQuery(query);
+      await this.databaseService.runQuery(query, values);
     } catch (error) {
       this.logger.error(error);
     }
