@@ -100,6 +100,12 @@ export class OutlierService {
       }
 
       const { mean, stddev } = stats;
+
+      if (stddev === 0) {
+        resultsMap.set(key, false);
+        continue;
+      }
+
       let isOutlier = false;
 
       if (mean >= 50) {
